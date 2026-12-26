@@ -31,6 +31,10 @@ TRAFFIC_DEMO = os.getenv("TRAFFIC_DEMO", "auto").lower()  # auto | on | off
 # Geçmiş kayıtların saklama süresi (tahmin modeli son 30 günü kullanır)
 RETENTION_DAYS = _int_env("RETENTION_DAYS", 30)
 
+# Arkada X-Forwarded-For ekleyen bir proxy var mı (Railway, nginx)? Sunucu doğrudan internete
+# açıksa 0 yapın: o zaman istemcinin yazdığı başlığa hiç bakılmaz.
+TRUST_PROXY = os.getenv("TRUST_PROXY", "1").lower() not in ("0", "false", "no", "off")
+
 CORS_ORIGINS = [
     o.strip() for o in os.getenv("CORS_ORIGIN", "http://localhost:5173").split(",") if o.strip()
 ]

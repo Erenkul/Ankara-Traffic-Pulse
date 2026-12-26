@@ -242,3 +242,4 @@ a.card-note:hover { text-decoration: underline; }
 .pl-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pl-val { font-family: var(--mono); font-size: 11.5px; color: var(--muted); }
 .toggles button .ico-line { width: 14px; }
+.ico-flow { background: linear-gradient(90deg, #3cd278, #f2c14e, #e5484d); }

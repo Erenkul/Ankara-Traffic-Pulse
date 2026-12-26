@@ -8,12 +8,13 @@ from scheduler import start_scheduler
 from cache import get_traffic_data, get_bus_data, cache_status, get_sources
 from database import init_db
 from ws_manager import manager
+import limits
 from districts import district_stats_from_features
 from services.history import get_traffic_history, get_district_stats_db, get_weekly_heatmap
 from services.metro import get_metro_routes, get_metro_stations
 from services.predict import get_traffic_prediction
-from services import opendata
-from fastapi import HTTPException
+from services import opendata, tiles
+from fastapi import HTTPException, Response
 import os
 
 
@@ -33,6 +34,8 @@ app.add_middleware(
     allow_methods=["GET"],
     allow_headers=["*"],
 )
+# CORS'tan sonra eklenir ki 429 yanıtı da CORS başlıklarını alsın (Starlette sırayı tersten kurar)
+app.middleware("http")(limits.rate_limit_middleware)
 
 
 # ── Faz 1 endpoint'leri ─────────────────────────────────────────────────────
@@ -69,7 +72,18 @@ async def meta():
     """Arayüz için veri kaynakları: traffic tomtom|demo, buses ego|demo, metro osm|static."""
     from database import DB_AVAILABLE
     return {"sources": _sources(), "db": DB_AVAILABLE, "openData": opendata.availability(),
-            "openDataProviders": opendata.providers()}
+            "openDataProviders": opendata.providers(), "flowTiles": tiles.available()}
+
+
+@app.get("/api/v1/tiles/flow/{z}/{x}/{y}.png")
+async def flow_tile(z: int, x: int, y: int):
+    """TomTom trafik akış karosu (bütün yollar). Ankara dışı 404, karo yoksa 204 (boş karo)."""
+    if not tiles.in_ankara(z, x, y):
+        raise HTTPException(status_code=404, detail="Ankara dışında")
+    png = await tiles.get_flow_tile(z, x, y)
+    if png is None:
+        return Response(status_code=204)
+    return Response(png, media_type="image/png", headers={"Cache-Control": "public, max-age=180"})
 
 
 @app.get("/api/v1/opendata/{layer}")
@@ -137,6 +151,12 @@ async def traffic_predict(hours: int = Query(default=4, ge=1, le=12)):
 
 @app.websocket("/ws/traffic")
 async def ws_traffic(websocket: WebSocket):
+    ip = limits.ws_admit(websocket)
+    if ip is None:
+        # 1013 "sonra yeniden dene": tarayıcıdaki yeniden bağlanma döngüsü bunu bekleyerek dener
+        await websocket.accept()
+        await websocket.close(code=1013)
+        return
     await manager.connect(websocket)
     try:
         # İlk bağlantıda anlık veriyi gönder
@@ -155,3 +175,4 @@ async def ws_traffic(websocket: WebSocket):
         pass
     finally:
         manager.disconnect(websocket)
+        limits.ws_release(ip)

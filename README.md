@@ -4,9 +4,12 @@ Ankara'nın 8 ana koridorundaki anlık trafik yoğunluğunu, EGO otobüslerini v
 
 **Geliştiren:** [Alp Eren Kul](https://alperenkul.com)
 
+**Canlı demo:** [erenkul.github.io/Ankara-Traffic-Pulse](https://erenkul.github.io/Ankara-Traffic-Pulse/). Sunucusuz sürüm: metro, otopark, bisiklet ve teleferik OpenStreetMap'ten gerçek veridir, trafik ve otobüsler tarayıcıda üretilen demo veridir (arayüz bunu gösterir).
+
 ## Özellikler
 
 - **Canlı trafik:** 8 koridorda 32 ölçüm noktası. Renk, anlık hızın serbest akış hızına oranından gelir.
+- **Tüm yollar:** TomTom akış karolarıyla şehrin bütün yolları renkli çizgi olarak. Karolar anahtar tarayıcıya gitmesin diye backend üzerinden geçer; yalnız Ankara, 5 dk önbellek, günde en çok 5.000 karo.
 - **EGO otobüsleri:** Konumlar 30 sn'de bir yenilenir, araçlar aradaki yolu kayarak alır.
 - **Raylı sistem:** M1, M2, M3, M4 ve Ankaray. Güzergâhlar OpenStreetMap'ten günde bir çekilir; hatlar üzerinde temsili trenler hareket eder.
 - **3B görünüm:** "3B sütun" modunda kamera eğilir, her ölçüm noktası yoğunluğu kadar yükselen bir sütun olur.
@@ -14,7 +17,7 @@ Ankara'nın 8 ana koridorundaki anlık trafik yoğunluğunu, EGO otobüslerini v
 - **Otopark ve bisiklet:** Araç otoparkları (doluluk bilgisi varsa renkli P ikonu), bisiklet park/istasyonları, bisiklet yolları ve teleferik durakları. Kaynak önceliği: ULASAV/Şeffaf Ankara dosyası → Şeffaf Ankara API → ULASAV → OpenStreetMap.
 - **Geçmiş ve haftalık:** Son 7 günün seçilen saati ya da ortalaması (PostgreSQL gerekir).
 - **Bölge yoğunluğu:** 7 bölge için yüzde hız kaybı.
-- **Tahmin:** Önümüzdeki 4 saat. Yeterli veri varsa Ridge regresyonu, yoksa Ankara saatlik profili.
+- **Tahmin:** Önümüzdeki 4 saat. Yeterli veri varsa Ridge regresyonu (saat için 24, 12 ve 8 saatlik dalgalar: sabah ve akşam zirvesini ayrı öğrenir; hafta sonu bayrağı), yoksa Ankara saatlik profili.
 - **Demo modu:** API anahtarı olmadan da çalışır. Örnek veri kullanıldığında arayüz bunu açıkça gösterir.
 
 | Yoğunluk | Hız / serbest akış |
@@ -64,8 +67,8 @@ docker compose up --build
 ### Testler
 
 ```bash
-cd backend && python -m pytest -q          # 39 test
-cd frontend && npm run lint && npm run build
+cd backend && python -m pytest -q          # 61 test
+cd frontend && npm test && npm run lint && npm run build   # 23 test (Vitest)
 ```
 
 ## Yayına alma (Railway + Vercel)
@@ -88,10 +91,20 @@ cd frontend && npm run lint && npm run build
    | `CABLECAR_RESOURCE_URL` | (İsteğe bağlı) Teleferik durak verisi adresi |
    | `OVERPASS_URLS` | (İsteğe bağlı) Virgülle ayrılmış Overpass sunucuları |
    | `OPEN_DATA` | `off` yapılırsa açık veri katmanları kapanır |
+   | `RATE_LIMIT_PER_MINUTE` | IP başına dakikalık API isteği, varsayılan `120` |
+   | `TILE_LIMIT_PER_MINUTE` | IP başına dakikalık akış karosu, varsayılan `600` |
+   | `WS_MAX_CLIENTS` · `WS_MAX_PER_IP` | Aynı anda WebSocket bağlantısı, varsayılan `200` · `5` |
+   | `TRUST_PROXY` | `1` (varsayılan): IP, X-Forwarded-For'un en sağındaki adres. Sunucu doğrudan internete açıksa `0` |
+   | `FLOW_TILES_DAILY_CAP` | Günlük en çok TomTom akış karosu, varsayılan `5000` |
+   | `OVERPASS_CACHE_DIR` | Overpass yanıtlarının disk önbelleği, varsayılan `backend/data/cache`. Railway'de kalıcı olsun diye bir Volume bağlanabilir |
 
 4. **Settings → Networking → Generate Domain** ile genel adres al (ör. `atp-api.up.railway.app`).
 
-> Replika sayısı 1 kalmalı: zamanlayıcı ve canlı cache süreç içinde çalışır.
+> Replika sayısı 1 kalmalı: zamanlayıcı, canlı cache ve istek sınırları süreç içinde çalışır.
+
+### Sunucusuz demo → GitHub Pages
+
+`.github/workflows/pages.yml` her `master` push'unda testleri çalıştırır, geçerse siteyi `VITE_STATIC=1` ile derleyip GitHub Pages'e koyar. Bu sürümde API istekleri tarayıcıda cevaplanır (`frontend/src/staticApi.ts`): `backend/export_static.py` derleme sırasında metroyu ve açık veri katmanlarını OpenStreetMap'ten alıp JSON'a yazar, demo trafiğin ayarlarını da (`demo.json`) backend'den aktarır. Katmanlar her pazartesi yeniden çekilir.
 
 ### 2. Frontend → Vercel
 
@@ -119,6 +132,7 @@ cd frontend && npm run lint && npm run build
 | `GET /api/v1/metro/routes` · `/metro/stations` | Raylı sistem hatları ve istasyonlar |
 | `GET /api/v1/meta` | Veri kaynakları: gerçek mi, demo mu; açık veri katman sayıları |
 | `GET /api/v1/opendata/{parking,bikestations,bike,cablecar}` | Otopark, bisiklet ve teleferik katmanları (GeoJSON + kaynak/lisans) |
+| `GET /api/v1/tiles/flow/{z}/{x}/{y}.png` | TomTom akış karosu (yalnız Ankara, z 10–16; karo yoksa 204) |
 | `GET /api/v1/health` | Servis, DB, cache ve bağlantı durumu |
 | `WS  /ws/traffic` | Anlık yayın (`ping` → `pong`) |
 | `GET /docs` | Swagger arayüzü |
@@ -139,6 +153,10 @@ TomTom'un ücretsiz katmanı günde 2.500 istek verir. Her turda 4 nokta sorgula
 | Bisiklet yolları, teleferik | 24 saat |
 | Eski kayıt temizliği | 24 saatte bir, `RETENTION_DAYS` günden eski |
 | Tahmin modelinin yeniden eğitimi | 15 dk |
+| Overpass disk önbelleği | 12 saat; sunucular yanıt vermezse eski kopya |
+| Akış karosu önbelleği | 5 dk, günde en çok 5.000 TomTom karosu |
+
+API herkese açık olduğu için IP başına istek sınırı var (aşan `429` ve `Retry-After` alır). WebSocket dolunca bağlantı `1013` ile kapanır; arayüz en az 30 sn bekleyip yeniden dener.
 
 ## Veri kaynakları
 
@@ -154,6 +172,7 @@ TomTom'un ücretsiz katmanı günde 2.500 istek verir. Her turda 4 nokta sorgula
 - [x] **Faz 1:** TomTom trafik, EGO katmanı, karanlık harita, otomatik yenileme
 - [x] **Faz 2:** PostgreSQL, geçmiş, ısı haritası, bölge paneli, WebSocket, Docker
 - [x] **Faz 3:** Raylı sistem (OSM), haftalık ısı, ML tahmini, animasyonlu otobüsler, demo modu, yayın yapılandırması
+- [x] **Faz 4:** İki zirveli tahmin, istek ve bağlantı sınırları, TomTom akış karoları, Overpass disk önbelleği, frontend testleri (Vitest), GitHub Pages'te sunucusuz demo
 - [ ] Gerçek EGO canlı verisi (resmi API açılırsa)
 
 ## Lisans ve atıf

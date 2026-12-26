@@ -1,0 +1,92 @@
+# Testler + sunucusuz yayın (GitHub Pages).
+# Yayındaki site API'yi tarayıcıda cevaplar (VITE_STATIC=1): metro, otopark, bisiklet ve
+# teleferik derleme sırasında OpenStreetMap'ten alınır, trafik ve otobüsler demo verisidir.
+# Gerçek TomTom verisi için backend'i Railway'e kurup frontend'i Vercel'de yayınlayın (README).
+name: Test ve yayın
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+  workflow_dispatch:
+  schedule:
+    - cron: "0 4 * * 1"   # her pazartesi 07:00 (Ankara): OSM katmanları tazelensin
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: backend/requirements.txt
+      - run: pip install -r backend/requirements.txt
+      - name: Backend testleri
+        working-directory: backend
+        run: python -m pytest -q
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Frontend testleri ve denetim
+        working-directory: frontend
+        run: |
+          npm ci
+          npm test
+          npm run lint
+
+  build:
+    needs: test
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: backend/requirements.txt
+      - run: pip install -r backend/requirements.txt
+      - name: Açık veri ve metro (OpenStreetMap)
+        working-directory: backend
+        run: python export_static.py ../frontend/public/static-data
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Derleme
+        working-directory: frontend
+        env:
+          VITE_STATIC: "1"
+          VITE_BASE_PATH: /${{ github.event.repository.name }}/
+        run: |
+          npm ci
+          npm run build
+          cp dist/index.html dist/404.html
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: frontend/dist
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

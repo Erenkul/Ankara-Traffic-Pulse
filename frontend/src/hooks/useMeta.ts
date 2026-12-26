@@ -13,6 +13,8 @@ export interface Meta {
   /** Açık veri katmanlarındaki öğe sayısı (0 = veri yok) */
   openData?: { parking: number; bikestations: number; bike: number; cablecar: number };
   openDataProviders?: Record<string, string | null>;
+  /** TomTom akış karoları sunucu üzerinden verilebiliyor mu (anahtar var, günlük hak bitmedi) */
+  flowTiles?: boolean;
 }
 
 /** Veri kaynaklarını (gerçek / demo) dakikada bir sorgular. */

@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { WS_URL, API_BASE, TRAFFIC_REFRESH_MS } from '../constants';
+import { WS_URL, API_BASE, TRAFFIC_REFRESH_MS, STATIC_MODE } from '../constants';
 import {
   toTrafficPoints, toBusPoints,
   type TrafficPoint, type BusPoint, type TrafficFeatureCollection, type RawBus,
@@ -8,6 +8,11 @@ import {
 const HEARTBEAT_MS     = 25_000;
 const RECONNECT_MIN_MS = 2_000;
 const RECONNECT_MAX_MS = 60_000;
+// Sunucu dolu (1013 "sonra yeniden dene"): hemen tekrar denemek yükü artırır
+const SERVER_BUSY_MS   = 30_000;
+const CLOSE_TRY_LATER  = 1013;
+// Sunucusuz yayında soket yok; demo otobüslerin kıpırdadığı görünsün diye daha sık sorulur
+const STATIC_POLL_MS   = 15_000;
 
 /**
  * WebSocket ile canlı veri. Bağlantı koptuğunda REST polling'e düşer ve
@@ -50,7 +55,7 @@ export function useWebSocket() {
     const startPolling = () => {
       if (pollTimer) return;
       pollRest();
-      pollTimer = setInterval(pollRest, TRAFFIC_REFRESH_MS);
+      pollTimer = setInterval(pollRest, STATIC_MODE ? STATIC_POLL_MS : TRAFFIC_REFRESH_MS);
     };
     const stopPolling = () => {
       if (pollTimer) { clearInterval(pollTimer); pollTimer = null; }
@@ -70,7 +75,6 @@ export function useWebSocket() {
 
       ws.onopen = () => {
         setConnected(true);
-        reconnectDelay = RECONNECT_MIN_MS;
         stopPolling();
         heartbeat = setInterval(() => {
           if (ws?.readyState === WebSocket.OPEN) ws.send('ping');
@@ -80,22 +84,26 @@ export function useWebSocket() {
       ws.onmessage = (e) => {
         try {
           const msg = JSON.parse(e.data as string);
+          // Bekleme süresi açılışta değil ilk veride sıfırlanır: sunucu dolu derken
+          // bağlantıyı açıp hemen kapatır, o zaman 2 sn'lik döngüye girmemeli
+          if (msg.type === 'snapshot') reconnectDelay = RECONNECT_MIN_MS;
           if (msg.type === 'snapshot' || msg.type === 'traffic') applyTraffic(msg.traffic);
           if (msg.type === 'snapshot' || msg.type === 'buses')   applyBuses(msg.buses);
         } catch { /* ignore */ }
       };
 
       // onerror her zaman onclose ile takip edilir; kurtarma orada yapılır
-      ws.onclose = () => {
+      ws.onclose = (e) => {
         if (heartbeat) { clearInterval(heartbeat); heartbeat = null; }
         if (dead) return;
+        if (e.code === CLOSE_TRY_LATER) reconnectDelay = Math.max(reconnectDelay, SERVER_BUSY_MS);
         setConnected(false);
         startPolling();
         scheduleReconnect();
       };
     };
 
-    connect();
+    if (STATIC_MODE) startPolling(); else connect();
     return () => {
       dead = true;
       ws?.close();

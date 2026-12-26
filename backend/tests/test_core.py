@@ -81,3 +81,30 @@ def test_websocket_snapshot_and_ping():
         assert msg["buses"][0]["hatNo"] == "135"
         ws.send_text("ping")
         assert ws.receive_json() == {"type": "pong"}
+
+
+@pytest.mark.asyncio
+async def test_model_learns_morning_and_evening_peaks(monkeypatch):
+    """Ankara'da iki zirve var (08 ve 17); model öğlen düşüşünü de görmeli."""
+    X, y = [], []
+    for day in range(28):
+        dow = day % 7
+        for hour in range(24):
+            X.append(predict._features(hour, dow))
+            y.append(predict._heuristic_congestion(hour, dow))
+
+    async def fake_data():
+        return X, y
+
+    monkeypatch.setattr(predict, "_fetch_training_data", fake_data)
+    predict._model_cache["trained_at"] = None
+    # Çarşamba 00:00 Ankara (21:00 UTC Salı) → 1..24 saat ileri
+    now = datetime(2026, 9, 22, 21, 0, tzinfo=timezone.utc)
+    result = await predict.get_traffic_prediction(hours_ahead=24, now=now)
+    by_hour = {r["hour"]: r["predictedCongestion"] for r in result}
+    assert result[0]["confidence"] == "yüksek"
+    assert by_hour[8] > by_hour[14] + 0.1
+    assert by_hour[17] > by_hour[14] + 0.1
+    error = sum(abs(by_hour[h] - predict._HOURLY_BASE[h]) for h in range(24)) / 24
+    assert error < 0.06
+    predict._model_cache["trained_at"] = None

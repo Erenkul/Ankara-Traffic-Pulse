@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Map, AttributionControl } from 'react-map-gl/maplibre';
+import { Map, AttributionControl, Source, Layer } from 'react-map-gl/maplibre';
 import { DeckGL } from '@deck.gl/react';
 import { ScatterplotLayer, PathLayer, TextLayer, IconLayer, ColumnLayer } from '@deck.gl/layers';
 import { HeatmapLayer } from '@deck.gl/aggregation-layers';
 import 'maplibre-gl/dist/maplibre-gl.css';
-import { ANKARA_CENTER, MAP_STYLE, LEVEL_COLORS } from '../constants';
+import { ANKARA_CENTER, MAP_STYLE, LEVEL_COLORS, API_BASE, STATIC_MODE } from '../constants';
 import { useWebSocket } from '../hooks/useWebSocket';
 import { useHistoricalData } from '../hooks/useHistoricalData';
 import { useMetroData, type MetroPath, type MetroStation } from '../hooks/useMetroData';
@@ -131,6 +131,7 @@ export default function TrafficMap() {
   const [showParking, setShowParking]       = useState(true);
   const [showBike, setShowBike]             = useState(true);
   const [showBikeStations, setShowBikeStations] = useState(true);
+  const [showFlow, setShowFlow]             = useState(true);
 
   const { trafficData: liveTraffic, busData, lastUpdate, connected } = useWebSocket();
   const { data: historyTraffic, loading: histLoading } = useHistoricalData(
@@ -383,6 +384,16 @@ export default function TrafficMap() {
       >
         <Map mapStyle={MAP_STYLE} attributionControl={false}>
           <AttributionControl compact position="bottom-right" />
+          {/* Bütün yollar: TomTom akış karoları, anahtar sunucuda kalsın diye API üzerinden.
+              Yalnız canlı görünümde; geçmiş saatlere ait karo yok. */}
+          {meta?.flowTiles && (
+            <Source id="flow" type="raster" tileSize={256} minzoom={10} maxzoom={16}
+              tiles={[`${API_BASE}/tiles/flow/{z}/{x}/{y}.png`]}
+              attribution="Trafik akışı © TomTom">
+              <Layer id="flow" type="raster" paint={{ 'raster-opacity': 0.75 }}
+                layout={{ visibility: showFlow && viewMode === 'live' ? 'visible' : 'none' }} />
+            </Source>
+          )}
         </Map>
       </DeckGL>
 
@@ -405,9 +416,15 @@ export default function TrafficMap() {
           </div>
           <p>Ankara'nın 8 ana koridorunda anlık trafik, EGO otobüsleri ve raylı sistem.</p>
           <div className="badges">
-            <span className={`badge ${!reachable ? 'off' : connected ? 'live' : 'demo'}`}>
-              <i />{!reachable ? 'sunucu yok' : connected ? 'canlı bağlantı' : 'yedek bağlantı'}
-            </span>
+            {STATIC_MODE ? (
+              <span className="badge demo" title="Bu sürüm sunucusuz çalışır: trafik ve otobüsler örnek veridir">
+                <i />tarayıcıda demo
+              </span>
+            ) : (
+              <span className={`badge ${!reachable ? 'off' : connected ? 'live' : 'demo'}`}>
+                <i />{!reachable ? 'sunucu yok' : connected ? 'canlı bağlantı' : 'yedek bağlantı'}
+              </span>
+            )}
             <SourceBadge label="Trafik" live={trafficLive} />
             <SourceBadge label="Otobüs" live={busesLive} />
           </div>
@@ -443,6 +460,12 @@ export default function TrafficMap() {
             <div className="control-group">
               <span className="panel-title">Katmanlar</span>
               <div className="toggles">
+                {meta?.flowTiles && (
+                  <button aria-pressed={showFlow} onClick={() => setShowFlow(s => !s)}
+                    title="Bütün yolların anlık akışı (TomTom)">
+                    <b className="ico-line ico-flow" />Tüm yollar
+                  </button>
+                )}
                 <button aria-pressed={showBuses} onClick={() => setShowBuses(s => !s)}>
                   <img className="ico" src={BUS_ICON.url} alt="" />Otobüs
                 </button>

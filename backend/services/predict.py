@@ -34,14 +34,24 @@ def _heuristic_congestion(hour: int, dow: int) -> float:
     return round(base * (_WEEKEND_FACTOR if dow >= 5 else 1.0), 3)
 
 
+# Saat için kaç dalga (harmonik) kullanılacağı. Tek sin/cos çifti günde tek tepe öğrenebilir;
+# Ankara'da sabah (08) ve akşam (17) iki zirve ve arada öğlen düşüşü var. 24, 12 ve 8 saatlik
+# dalgalar bu şekli yakalar; daha fazlası 30 günlük veride ezberlemeye kayar.
+_HOUR_HARMONICS = 3
+
+
 def _features(hour: int, dow: int) -> list[float]:
-    """Saat ve gün için döngüsel kodlama."""
-    return [
-        math.sin(2 * math.pi * hour / 24),
-        math.cos(2 * math.pi * hour / 24),
+    """Saat ve gün için döngüsel kodlama, artı hafta sonu bayrağı."""
+    feats = []
+    for k in range(1, _HOUR_HARMONICS + 1):
+        angle = 2 * math.pi * k * hour / 24
+        feats += [math.sin(angle), math.cos(angle)]
+    feats += [
         math.sin(2 * math.pi * dow / 7),
         math.cos(2 * math.pi * dow / 7),
+        1.0 if dow >= 5 else 0.0,  # Cumartesi/Pazar bütün gün daha sakin
     ]
+    return feats
 
 
 def _confidence_label(n_samples: int) -> str:
