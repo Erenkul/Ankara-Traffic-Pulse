@@ -175,7 +175,7 @@ docker compose up --build
 ```bash
 cd backend
 pytest tests/ -v
-# 12/12 test
+# 61 backend testi; frontend: npm test (23 test)
 ```
 
 ## Bölge Sınıflandırması
@@ -221,14 +221,48 @@ pytest tests/ -v
 - [x] Docker Compose (postgres servisi eklendi)
 - [x] Procfile (Railway)
 
-### Faz 3 — Planlanan
-- [ ] Metro/Ankaray güzergah katmanı
-- [ ] EGO gerçek endpoint entegrasyonu
-- [ ] Deployment: Vercel (frontend) + Railway (backend + postgres)
+### Faz 3 — Tamamlandı
+- [x] Metro/Ankaray güzergah katmanı (OpenStreetMap, statik yedek)
+- [x] Haftalık ısı, ML tahmini, animasyonlu otobüsler, demo modu
+- [x] Yayın yapılandırması: Vercel (frontend) + Railway (backend + postgres)
+- [ ] EGO gerçek endpoint entegrasyonu (resmi API açılırsa)
+
+### Faz 4 — Tamamlandı (26 Aralık 2026)
+- [x] İki zirveli tahmin (saat için 24/12/8 saatlik dalgalar + hafta sonu bayrağı)
+- [x] İstek sınırı (IP başına 120/dk) ve WebSocket bağlantı sınırı (200 toplam, 5/IP)
+- [x] TomTom akış karoları backend üzerinden ("Tüm yollar"), günde en çok 5.000 karo
+- [x] Overpass disk önbelleği (12 saat, sunucular düşerse eski kopya)
+- [x] Frontend testleri (Vitest, 23 test); backend 61 test
+- [x] GitHub Pages'te sunucusuz demo: https://erenkul.github.io/Ankara-Traffic-Pulse/
+
+## Sonraki Planlar
+
+Sahibinin kararı, 26 Aralık 2026: "planlar olarak ekle sonra bakarız". Sıra öneridir.
+
+**Sahibinin adımları (hesap ve dosya gerektirir)**
+- [ ] ULASAV XLSX dosyalarını `backend/data/opendata/` klasörüne koymak: Bisiklet İstasyon
+      Verileri, Bisiklet Yolları Verileri, Elektrikli Bisiklet İstasyonları, Teleferik Durak
+      Verileri. Kod dosyayı adından tanır; sütun adları görülünce ince ayar gerekebilir.
+- [ ] Gerçek trafik için: TomTom anahtarı, backend'i Railway'e kurmak (README §Yayına alma),
+      frontend'i Vercel'de `VITE_API_BASE`/`VITE_WS_BASE` ile yayınlamak. O zaman "Tüm yollar"
+      katmanı da açılır. Railway'de `OVERPASS_CACHE_DIR` için bir Volume önerilir.
+- [ ] (İsteğe bağlı) Şeffaf Ankara'da "Bisiklet Yolları" için API başvurusu; adres
+      `BIKE_RESOURCE_URL` değişkenine.
+
+**Geliştirme**
+- [ ] ULASAV biniş verileri ("Metro Hattı Durak", "Bilet Tipine Göre Biniş", "EGO Yolcu
+      Sayıları"): istasyon bazlı yolcu yoğunluğu grafiği ya da ısı haritası. Dosyalar gerekir.
+- [ ] Taksi durakları katmanı (aynı ULASAV listesinde). Dosya gerekir.
+- [ ] İngilizce arayüz seçeneği (portfolyodaki yabancı ziyaretçiler için).
+- [ ] TypeScript denetimi: `eslint.config.js` yalnız `.js/.jsx` dosyalarına bakıyor;
+      `typescript-eslint` ile `.ts/.tsx` de denetlensin.
+- [ ] Sunucusuz demoda harita görünümünün tarayıcıda gözle kontrolü (otomatik çekim
+      WebGL çizemedi).
 
 ## Bilinen Kısıtlar
 
 - EGO endpoint'i resmi değil; servis güncellemelerinde kırılabilir
 - TomTom ücretsiz tier'da günlük 2.500 istek limiti var
-- Trafik noktaları nokta verisi döner, tam yol ağı değil
+- Trafik noktaları nokta verisi döner; tam yol ağı yalnız TomTom akış karolarıyla ("Tüm yollar")
+- GitHub Pages sürümünde trafik ve otobüsler demo veridir
 - PostgreSQL olmadan geçmiş/bölge endpoint'leri boş döner

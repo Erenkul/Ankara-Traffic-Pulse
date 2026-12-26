@@ -174,6 +174,7 @@ API herkese açık olduğu için IP başına istek sınırı var (aşan `429` ve
 - [x] **Faz 3:** Raylı sistem (OSM), haftalık ısı, ML tahmini, animasyonlu otobüsler, demo modu, yayın yapılandırması
 - [x] **Faz 4:** İki zirveli tahmin, istek ve bağlantı sınırları, TomTom akış karoları, Overpass disk önbelleği, frontend testleri (Vitest), GitHub Pages'te sunucusuz demo
 - [ ] Gerçek EGO canlı verisi (resmi API açılırsa)
+- [ ] Sonraki planlar (ULASAV dosyaları, Railway ile gerçek trafik, yolcu yoğunluğu, taksi durakları, İngilizce arayüz, TypeScript denetimi): [project.md §Sonraki Planlar](project.md#sonraki-planlar)
 
 ## Lisans ve atıf
 
